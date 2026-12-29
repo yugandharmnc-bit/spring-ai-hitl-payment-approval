@@ -34,6 +34,8 @@ management:
 payment:
   compliance:
     company-policy: "${COMPANY_PAYMENT_POLICY:Internal demo policy: include a clear business purpose; payments at or above 100000 require an invoice reference in supporting information. This is not legal or regulatory screening.}"
+  approval:
+    high-value-threshold: ${PAYMENT_HIGH_VALUE_THRESHOLD:100000}
   workflow:
     agent-timeout-seconds: ${PAYMENT_AGENT_TIMEOUT_SECONDS:45}
     pool-size: ${PAYMENT_AGENT_POOL_SIZE:6}

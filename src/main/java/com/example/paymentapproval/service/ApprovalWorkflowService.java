@@ -33,7 +33,7 @@ public class ApprovalWorkflowService{
         if(comments==null||comments.isBlank())throw new WorkflowConflictException("Approval comments are required.");
         a.approve(manager,comments);p.status(PaymentStatus.APPROVED);payments.save(p);approvals.save(a);workflows.findByPayment_Id(p.getId()).transition(PaymentStatus.APPROVED);
         audit.record(p.getId(),manager,"PAYMENT_APPROVED",Map.of("approvalId",id.toString(),"comments",comments));
-        execution.executeApproved(p,a);return PaymentApplicationService.view(p);
+        execution.executeApproved(p.getId(),a.getId());return PaymentApplicationService.view(p);
     }
     @Transactional public PaymentView reject(UUID id,String manager,String comments){
         ApprovalRequest a=requireForUpdate(id);PaymentRequest p=a.getPayment();ensureDifferentApprover(a,manager);ensurePending(a,p);
@@ -59,7 +59,7 @@ public class ApprovalWorkflowService{
     }
     private ApprovalRequest requireForUpdate(UUID id){return approvals.findForUpdate(id).orElseThrow(()->new ApprovalNotFoundException(id));}
     private static void ensurePending(ApprovalRequest a,PaymentRequest p){if(a.getStatus()!=ApprovalStatus.PENDING||p.getStatus()!=PaymentStatus.PENDING_APPROVAL)throw new WorkflowConflictException("Approval is no longer pending.");}
-    private static void ensureDifferentApprover(ApprovalRequest a,String manager){if(a.getRequestedBy().equals(manager))throw new AccessDeniedException("The requester cannot approve or decide their own payment.");}
+    private static void ensureDifferentApprover(ApprovalRequest a,String manager){if(a.getRequestedBy().equalsIgnoreCase(manager))throw new AccessDeniedException("The requester cannot approve or decide their own payment.");}
     private ApprovalView view(ApprovalRequest a){try{return new ApprovalView(a.getId(),a.getPayment().getId(),a.getRequestedBy(),a.getRequestedAt(),a.getStatus(),mapper.readValue(a.getRiskAssessmentJson(),PaymentRiskAssessment.class),a.getComments(),a.getApprovedBy(),a.getApprovedAt());}
         catch(JsonProcessingException e){throw new IllegalStateException("Cannot read approval risk assessment",e);}}
     public static class ApprovalNotFoundException extends RuntimeException{public ApprovalNotFoundException(UUID id){super("Approval request not found: "+id);}}

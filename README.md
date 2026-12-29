@@ -26,6 +26,15 @@ Payment, fraud and compliance analysis run concurrently using `CompletableFuture
 
 The employee cannot call approval endpoints. Managers use HTTP Basic authentication and must add comments to approve/reject/request information. Audit records are append-only in application code and protected by a PostgreSQL trigger against update/delete. Workflow status is stored in PostgreSQL, so pending approvals remain available after an application restart. No in-memory future waits for a human.
 
+## AI and payment guardrails
+
+- Employee input has required fields, maximum lengths, amount bounds, currency format checks, and a unique idempotency key.
+- Beneficiary references are masked before being sent to an LLM. Agent evidence is JSON-serialized and clearly delimited as untrusted data. Agents have no tool callbacks and cannot call approval or gateway code.
+- Structured model results are checked for status, identity, confidence/risk bounds, item counts, and text lengths. Malformed output becomes a failed agent result; agent failure applies a deterministic high-risk floor. Risk output remains advisory.
+- A configured high-value threshold applies an additional deterministic risk floor. Regardless of score or model recommendation, only a distinct authenticated manager can approve a still-pending request.
+- `PaymentExecutionService` reloads and locks payment and approval rows, then checks matching IDs, `APPROVED` states, approval timestamp, and manager identity different from requester before calling the simulated gateway.
+- The gateway has no network client. Database uniqueness and transaction locks protect the idempotency path. No model output is executed as a command, SQL statement, or payment action.
+
 Prompt content is untrusted data. Agents are not given tools or approval authority, and the system never executes model recommendations. Compliance is an internal demo policy check only: there is no legal, sanctions, or regulatory verification. Fraud history is limited to earlier payment requests stored by this sample app.
 
 ## Start
@@ -51,7 +60,7 @@ Prompt content is untrusted data. Agents are not given tools or approval authori
    mvn spring-boot:run
    ```
 
-   Provider configuration: `OPENAI_BASE_URL` defaults to `https://api.openai.com`; `OPENAI_CHAT_MODEL` defaults to `gpt-4.1-mini`. Store actual keys/passwords in environment variables only. Optional `COMPANY_PAYMENT_POLICY` changes the internal demo policy. `PAYMENT_AGENT_TIMEOUT_SECONDS` defaults to 45; `PAYMENT_AGENT_POOL_SIZE` defaults to 6.
+   Provider configuration: `OPENAI_BASE_URL` defaults to `https://api.openai.com`; `OPENAI_CHAT_MODEL` defaults to `gpt-4.1-mini`. Store actual keys/passwords in environment variables only. Optional `COMPANY_PAYMENT_POLICY` changes the internal demo policy. `PAYMENT_AGENT_TIMEOUT_SECONDS` defaults to 45; `PAYMENT_AGENT_POOL_SIZE` defaults to 6; `PAYMENT_HIGH_VALUE_THRESHOLD` defaults to `100000` in the payment currency.
 
 3. Health check: `GET http://localhost:8093/api/health` (public). All payment and approval endpoints require HTTP Basic authentication.
 
@@ -119,4 +128,3 @@ Includes JUnit/Mockito unit tests for execution gating and prevention of self-ap
 ```powershell
 mvn test
 ```
-

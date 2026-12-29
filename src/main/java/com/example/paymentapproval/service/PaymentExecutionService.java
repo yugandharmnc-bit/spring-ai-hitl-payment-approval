@@ -13,10 +13,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class PaymentExecutionService{
     private final PaymentExecutionRepository executions;private final WorkflowStateRepository workflows;private final SimulatedPaymentGateway gateway;private final PaymentAuditService audit;
-    public PaymentExecutionService(PaymentExecutionRepository executions,WorkflowStateRepository workflows,SimulatedPaymentGateway gateway,PaymentAuditService audit){this.executions=executions;this.workflows=workflows;this.gateway=gateway;this.audit=audit;}
+    private final PaymentRequestRepository payments;private final ApprovalRequestRepository approvals;
+    public PaymentExecutionService(PaymentExecutionRepository executions,WorkflowStateRepository workflows,SimulatedPaymentGateway gateway,PaymentAuditService audit,
+            PaymentRequestRepository payments,ApprovalRequestRepository approvals){this.executions=executions;this.workflows=workflows;this.gateway=gateway;this.audit=audit;this.payments=payments;this.approvals=approvals;}
     @Transactional
-    public PaymentExecution executeApproved(PaymentRequest payment,ApprovalRequest approval){
-        if(approval.getStatus()!=ApprovalStatus.APPROVED||payment.getStatus()!=PaymentStatus.APPROVED)throw new IllegalStateException("Payment execution requires a persisted human approval.");
+    public PaymentExecution executeApproved(java.util.UUID paymentId,java.util.UUID approvalId){
+        PaymentRequest payment=payments.findForUpdate(paymentId).orElseThrow(()->new IllegalStateException("Payment no longer exists."));
+        ApprovalRequest approval=approvals.findForUpdate(approvalId).orElseThrow(()->new IllegalStateException("Approval record no longer exists."));
+        if(!approval.getPayment().getId().equals(payment.getId())||approval.getStatus()!=ApprovalStatus.APPROVED||payment.getStatus()!=PaymentStatus.APPROVED
+                ||approval.getApprovedBy()==null||approval.getApprovedBy().isBlank()||approval.getApprovedAt()==null
+                ||approval.getApprovedBy().equalsIgnoreCase(payment.getRequesterUsername()))
+            throw new IllegalStateException("Payment execution requires a valid, persisted approval from a different human manager.");
         var prior=executions.findByIdempotencyKey(payment.getIdempotencyKey());
         if(prior.isPresent())return prior.get();
         PaymentExecution execution=executions.saveAndFlush(new PaymentExecution(payment,approval));

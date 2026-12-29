@@ -24,10 +24,12 @@ public class PaymentApprovalOrchestrator{
     private static final Logger log=LoggerFactory.getLogger(PaymentApprovalOrchestrator.class);
     private final PaymentRequestRepository payments;private final PaymentWorkflowPersistenceService persistence;
     private final PaymentAnalysisAgent paymentAgent;private final FraudDetectionAgent fraudAgent;private final ComplianceAgent complianceAgent;private final RiskAssessmentAgent riskAgent;
+    private final DeterministicPaymentRiskPolicy riskPolicy;
     private final Executor executor;private final PaymentWorkflowProperties properties;
     public PaymentApprovalOrchestrator(PaymentRequestRepository payments,PaymentWorkflowPersistenceService persistence,PaymentAnalysisAgent paymentAgent,
-            FraudDetectionAgent fraudAgent,ComplianceAgent complianceAgent,RiskAssessmentAgent riskAgent,@Qualifier("paymentAgentExecutor") Executor executor,PaymentWorkflowProperties properties){
-        this.payments=payments;this.persistence=persistence;this.paymentAgent=paymentAgent;this.fraudAgent=fraudAgent;this.complianceAgent=complianceAgent;this.riskAgent=riskAgent;this.executor=executor;this.properties=properties;}
+            FraudDetectionAgent fraudAgent,ComplianceAgent complianceAgent,RiskAssessmentAgent riskAgent,DeterministicPaymentRiskPolicy riskPolicy,
+            @Qualifier("paymentAgentExecutor") Executor executor,PaymentWorkflowProperties properties){
+        this.payments=payments;this.persistence=persistence;this.paymentAgent=paymentAgent;this.fraudAgent=fraudAgent;this.complianceAgent=complianceAgent;this.riskAgent=riskAgent;this.riskPolicy=riskPolicy;this.executor=executor;this.properties=properties;}
     public void startAsync(UUID id){try{CompletableFuture.runAsync(()->analyze(id),executor);}catch(RejectedExecutionException ex){log.error("payment={} analysis task rejected by executor",id);}}
     private void analyze(UUID id){
         try{
@@ -41,6 +43,7 @@ public class PaymentApprovalOrchestrator{
                             List.of("Risk assessment model unavailable or timed out; human review is required."),List.of("Review all findings manually."),List.of());
                     PaymentRiskAssessment risk=CompletableFuture.supplyAsync(()->riskAgent.assess(payment,findings),executor)
                             .completeOnTimeout(fallback,properties.getAgentTimeoutSeconds(),TimeUnit.SECONDS).exceptionally(ex->fallback).join();
+                    risk=riskPolicy.apply(payment,findings,risk);
                     persistence.complete(id,findings,risk);
                     log.info("payment={} analysis complete; approval state is pending human action risk={} score={}",id,risk.overallRiskLevel(),risk.riskScore());
                 }catch(RuntimeException failure){log.error("payment={} workflow analysis failed",id,failure);persistence.fail(id);}
