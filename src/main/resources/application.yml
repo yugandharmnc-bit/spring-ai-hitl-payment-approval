@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8093}
+  error:
+    include-message: never
+spring:
+  application:
+    name: spring-ai-hitl-payment-approval
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/payment_approval}
+    username: ${DB_USERNAME:payment_app}
+    password: ${DB_PASSWORD:payment_local_password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  ai:
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${OPENAI_CHAT_MODEL:gpt-4.1-mini}
+          temperature: 0.1
+management:
+  endpoints:
+    web:
+      base-path: /api
+      path-mapping:
+        health: health
+      exposure:
+        include: health,info
+payment:
+  compliance:
+    company-policy: "${COMPANY_PAYMENT_POLICY:Internal demo policy: include a clear business purpose; payments at or above 100000 require an invoice reference in supporting information. This is not legal or regulatory screening.}"
+  workflow:
+    agent-timeout-seconds: ${PAYMENT_AGENT_TIMEOUT_SECONDS:45}
+    pool-size: ${PAYMENT_AGENT_POOL_SIZE:6}
+logging:
+  pattern:
+    level: "%5p [corr:%X{correlationId:-none}]"
+  level:
+    com.example.paymentapproval: INFO
